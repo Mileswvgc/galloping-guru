@@ -37,7 +37,7 @@ function Predictions({ raceNumber, meeting, horses, bestBet }: {
   }
 
   return (
-    <div style={{ maxWidth: '1000px', margin: '0 auto' }} className="bg-gray-900/90 border border-gray-600 rounded-3xl p-8 md:p-10">
+    <div style={{ maxWidth: '1000px', margin: '0 auto' }} className="bg-zinc-900/90 border border-zinc-700 rounded-3xl p-8 md:p-10">
       <h3 style={{ textAlign: 'center' }} className="text-3xl font-bold mb-8 text-white">
         Race {raceNumber} — {meeting.track}
       </h3>
@@ -60,9 +60,9 @@ function Predictions({ raceNumber, meeting, horses, bestBet }: {
 
       <div className="space-y-4" style={{ maxWidth: '1000px', margin: '0 auto' }}>
         {horses.map((horse, i) => (
-          <div key={horse.id} className="flex justify-between items-center bg-gray-800 p-6 rounded-2xl">
+          <div key={horse.id} className="flex justify-between items-center bg-zinc-800 p-6 rounded-2xl">
             <div className="flex items-center gap-6 flex-1">
-              <div className="w-12 h-12 rounded-xl bg-gray-700 flex items-center justify-center text-2xl font-bold text-amber-400">
+              <div className="w-12 h-12 rounded-xl bg-zinc-700 flex items-center justify-center text-2xl font-bold text-amber-400">
                 {horse.number}
               </div>
               <div>
@@ -84,7 +84,7 @@ function Predictions({ raceNumber, meeting, horses, bestBet }: {
 }
 
 export default function Home() {
-  const [selectedDate] = useState(format(new Date(), 'yyyy-MM-dd'));
+  const [selectedDate, setSelectedDate] = useState(format(new Date(), 'yyyy-MM-dd'));
   const [selectedCountry, setSelectedCountry] = useState<'au' | 'all'>('au');
   const [meetings, setMeetings] = useState<RaceMeeting[]>([]);
   const [selectedMeeting, setSelectedMeeting] = useState<RaceMeeting | null>(null);
@@ -94,7 +94,7 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const findMeetings = async () => {
+    const findMeetings = async () => {
     setLoading(true);
     setError(null);
 
@@ -104,7 +104,7 @@ export default function Home() {
 
       const data = await response.json();
 
-      let realMeetings = data.meetings?.map((m: any, index: number) => ({
+            const realMeetings: any[] = data.meetings?.map((m: any, index: number) => ({
         id: index,
         track: m.track || m.venue || "Unknown Track",
         races: m.races?.length || 8,
@@ -115,10 +115,11 @@ export default function Home() {
       })) || [];
 
       if (selectedCountry === 'au') {
-        realMeetings = realMeetings.filter(m => m.countryCode?.toUpperCase() === 'AU');
+        const filtered = realMeetings.filter(m => m.countryCode?.toUpperCase() === 'AU');
+        setMeetings(filtered.length > 0 ? filtered : getMockMeetings());
+      } else {
+        setMeetings(realMeetings.length > 0 ? realMeetings : getMockMeetings());
       }
-
-      setMeetings(realMeetings.length > 0 ? realMeetings : getMockMeetings());
     } catch (err) {
       setError("Using sample data (real API call failed)");
       setMeetings(getMockMeetings());
@@ -168,30 +169,35 @@ export default function Home() {
       const response = await fetch(`/api/horses?slug=${selectedMeeting.slug}&raceNumber=${raceNumber}`);
       const data = await response.json();
 
-      const realHorses: Horse[] = (data.runners || []).map((h: any, index: number) => {
-        let score = 5;
+      if (response.status === 404 || (data.detail && data.detail.includes("Race not found"))) {
+        setError(`Race data not available yet for ${selectedMeeting.track} Race ${raceNumber}.`);
+        return;
+      }
+
+      const realHorses: Horse[] = (data.runners || []).filter((h: any) => !h.scratched).slice(0, 5).map((h: any, index: number) => {
+        let score = 12;
 
         if (h.form) {
           const recent = parseInt(h.form[0]) || 5;
-          score += (6 - recent) * 18;
+          score += (6 - recent) * 22;
         }
 
         if (h.barrier) {
-          score += Math.max(0, 24 - h.barrier) * 2.8;
+          score += Math.max(0, 24 - h.barrier) * 4;
         }
 
         if (h.weight) {
-          score += Math.max(0, 62 - h.weight) * 1.8;
+          score += Math.max(0, 62 - h.weight) * 2.5;
         }
 
         const topJockeys = ["Kah", "Pike", "Berry", "McEvoy", "Zahra"];
         if (topJockeys.some(j => h.jockey?.toLowerCase().includes(j.toLowerCase()))) {
-          score += 18;
+          score += 25;
         }
 
-        score += (Math.random() * 80) - 40;
+        score += (Math.random() * 95) - 47.5;
 
-        const predictedWin = Math.floor(score);
+        const predictedWin = Math.max(5, Math.min(78, Math.floor(score)));
 
         return {
           id: index,
@@ -201,7 +207,7 @@ export default function Home() {
           trainer: h.trainer || "Unknown Trainer",
           weight: `${h.weight}kg`,
           form: h.form || "N/A",
-          predictedWin: Math.max(5, Math.min(78, predictedWin)),
+          predictedWin: predictedWin,
           explanation: `Form: ${h.form || 'N/A'} • Barrier ${h.barrier || 'N/A'}`
         };
       });
@@ -212,6 +218,7 @@ export default function Home() {
       if (realHorses.length > 0) setBestBet(realHorses[0]);
     } catch (err) {
       console.error("Failed to fetch horses", err);
+      setError("Race data not available yet.");
       const mockHorses: Horse[] = Array.from({ length: 5 }, (_, i) => ({
         id: Date.now() + i,
         name: `Power Strike ${raceNumber + i}`,
@@ -228,11 +235,10 @@ export default function Home() {
     }
   };
 
-  return (
-    <div className="galloping-bg min-h-screen pb-20">
-            <header className="border-b border-gray-700 bg-black/90 backdrop-blur-md sticky top-0 z-50">
+     return (
+    <div className="min-h-screen bg-zinc-950 pb-20">
+      <header className="border-b border-zinc-800 bg-black/95 backdrop-blur-md sticky top-0 z-50">
         <div className="max-w-7xl mx-auto px-6 py-4 flex items-center">
-          {/* Centered Logo */}
           <div className="flex-1 flex justify-center">
             <img 
               src="/logo.png" 
@@ -241,12 +247,11 @@ export default function Home() {
             />
           </div>
 
-          {/* Navigation Buttons on the right */}
           <div className="flex items-center gap-3">
             {(selectedMeeting || selectedRaceNumber) && (
               <button 
                 onClick={goBack}
-                className="px-4 py-2 bg-gray-700 hover:bg-gray-600 text-white rounded-xl text-sm flex items-center gap-2 transition-all"
+                className="px-5 py-2.5 bg-zinc-800 hover:bg-zinc-700 text-white rounded-2xl text-sm flex items-center gap-2 transition-all"
               >
                 <ArrowLeft size={16} /> Back
               </button>
@@ -254,7 +259,7 @@ export default function Home() {
 
             <button 
               onClick={goHome}
-              className="px-5 py-2 bg-gray-700 hover:bg-gray-600 text-white rounded-xl text-sm flex items-center gap-2 transition-all"
+              className="px-5 py-2.5 bg-zinc-800 hover:bg-zinc-700 text-white rounded-2xl text-sm flex items-center gap-2 transition-all"
             >
               <HomeIcon size={16} /> Home
             </button>
@@ -264,22 +269,29 @@ export default function Home() {
             </div>
           </div>
         </div>
-      </header>                                          
+      </header>
 
       <main className="max-w-6xl mx-auto px-4 md:px-6 py-12">
+        {error && <p className="text-red-400 text-center mb-8">{error}</p>}
+
         {!selectedMeeting && (
-          <div style={{ maxWidth: '420px', margin: '0 auto' }} className="bg-gray-900/90 border border-gray-600 rounded-3xl p-8 md:p-10 mb-12 text-center">
+          <div style={{ maxWidth: '420px', margin: '0 auto' }} className="bg-zinc-900 border border-zinc-700 rounded-3xl p-10 text-center">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
               <div>
-                <label className="block text-sm font-medium mb-3 text-gray-300">Race Meeting Date</label>
-                <input type="date" value={selectedDate} className="w-full bg-gray-800 border border-gray-600 rounded-2xl px-6 py-5 text-white" readOnly />
+                <label className="block text-sm font-medium mb-3 text-zinc-400">Race Meeting Date</label>
+                <input 
+                  type="date" 
+                  value={selectedDate} 
+                  onChange={(e) => setSelectedDate(e.target.value)}
+                  className="w-full bg-zinc-800 border border-zinc-700 rounded-2xl px-6 py-5 text-white focus:border-amber-500 focus:outline-none" 
+                />
               </div>
               <div>
-                <label className="block text-sm font-medium mb-3 text-gray-300">Country</label>
+                <label className="block text-sm font-medium mb-3 text-zinc-400">Country</label>
                 <select 
                   value={selectedCountry} 
                   onChange={(e) => setSelectedCountry(e.target.value as 'au' | 'all')}
-                  className="w-full bg-gray-800 border border-gray-600 rounded-2xl px-6 py-5 text-white"
+                  className="w-full bg-zinc-800 border border-zinc-700 rounded-2xl px-6 py-5 text-white focus:border-amber-500 focus:outline-none"
                 >
                   <option value="au">🇦🇺 Australia Only</option>
                   <option value="all">🌍 All Countries</option>
@@ -295,24 +307,22 @@ export default function Home() {
             >
               {loading ? "LOADING..." : "FIND RACE MEETINGS"}
             </button>
-
-            {error && <p className="text-red-400 mt-4">{error}</p>}
           </div>
         )}
 
         {meetings.length > 0 && !selectedMeeting && (
           <div>
-            <h2 style={{ textAlign: 'center' }} className="text-3xl font-bold mb-8 text-white">Race Meetings - {selectedDate}</h2>
-            <div style={{ maxWidth: '1100px', margin: '0 auto' }} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <h2 style={{ textAlign: 'center' }} className="text-4xl font-bold mb-10 text-white">Race Meetings - {selectedDate}</h2>
+            <div style={{ maxWidth: '1200px', margin: '0 auto' }} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {meetings.map((meeting) => (
                 <div
                   key={meeting.id}
                   onClick={() => selectMeeting(meeting)}
-                  className="p-8 rounded-3xl border border-gray-700 hover:border-amber-500 cursor-pointer transition-all hover:scale-105 bg-gray-900/90"
+                  className="p-8 rounded-3xl border border-zinc-700 hover:border-amber-500 cursor-pointer transition-all hover:scale-105 bg-zinc-900"
                 >
-                  <h3 style={{ textAlign: 'center' }} className="text-2xl font-bold text-white">{meeting.track}</h3>
-                  <p style={{ textAlign: 'center' }} className="text-gray-400">{meeting.location} • {meeting.races} races</p>
-                  <p style={{ textAlign: 'center' }} className="text-amber-400 mt-4">First race {meeting.time}</p>
+                  <h3 style={{ textAlign: 'center' }} className="text-3xl font-bold text-white mb-2">{meeting.track}</h3>
+                  <p style={{ textAlign: 'center' }} className="text-zinc-400">{meeting.location} • {meeting.races} races</p>
+                  <p style={{ textAlign: 'center' }} className="text-amber-400 mt-4 text-lg">First race {meeting.time}</p>
                 </div>
               ))}
             </div>
@@ -320,17 +330,17 @@ export default function Home() {
         )}
 
         {selectedMeeting && !selectedRaceNumber && (
-          <div className="mt-8">
-            <h3 style={{ textAlign: 'center' }} className="text-2xl font-bold mb-6 text-white">Races at {selectedMeeting.track}</h3>
-            <div style={{ maxWidth: '800px', margin: '0 auto' }} className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-12">
+          <div className="mt-12">
+            <h3 style={{ textAlign: 'center' }} className="text-3xl font-bold mb-8 text-white">Races at {selectedMeeting.track}</h3>
+            <div style={{ maxWidth: '900px', margin: '0 auto' }} className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-12">
               {Array.from({ length: selectedMeeting.races }, (_, i) => (
                 <button
                   key={i}
                   onClick={() => selectRace(i + 1)}
-                  className="p-6 rounded-2xl text-left transition-all border border-gray-700 hover:border-amber-500 hover:scale-105 bg-gray-900/90"
+                  className="p-8 rounded-3xl text-left transition-all border border-zinc-700 hover:border-amber-500 hover:scale-105 bg-zinc-900"
                 >
-                  <span className="text-amber-400 font-mono block">R{i + 1}</span>
-                  <p className="font-medium text-white">Race {i + 1}</p>
+                  <span className="text-amber-400 font-mono block text-xl">R{i + 1}</span>
+                  <p className="font-medium text-white text-lg mt-1">Race {i + 1}</p>
                 </button>
               ))}
             </div>
@@ -350,4 +360,4 @@ export default function Home() {
       </main>
     </div>
   );
-}
+} 
